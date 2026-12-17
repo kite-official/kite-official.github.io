@@ -16,7 +16,7 @@ description: 指导用户或任意 AI Agent 从零完成一个 Kite 原生扩展
 ## 1. 你需要知道的三件事
 
 1. **扩展是原生 Rust `cdylib`（DLL），不是 Web 页面**。它直接返回 GPUI 元素树，由 Kite 启动器绘制进原生窗口，没有 WebView、HTML 或 JS 运行时。
-2. **扩展必须与启动器用同一套 SDK / gpui / 工具链 / Cargo profile 编译**。Rust 没有跨编译器稳定的类型 ABI，所以不能像普通 crate 一样在任意目录 `cargo build` 后塞给启动器。正确做法是：**以 `kite-ext-color` 为模板仓库，让 GitHub Actions（`kite-build-actions`）把扩展放进对应版本的 Kite 工作区里编译**（推荐），或在本地把扩展放进 Kite 仓库的 `extensions/` 目录一起构建。
+2. **扩展只依赖 `kite-sdk`，GPUI 已内置在 SDK 里**（带补丁的 gpui 0.3.0 位于 SDK 的 `gpui/` 子目录，由 `kite_sdk::gpui` / `kite_sdk::prelude::*` 重导出），在代码里直接写 GPUI 风格代码即可，不要在 `Cargo.toml` 里单独添加 `gpui`。Rust 没有跨编译器稳定的类型 ABI，所以扩展 DLL 仍需与启动器在同一 ABI 线、同一工具链 / Cargo profile 下编译：**以 `kite-ext-color` 为模板仓库，让 GitHub Actions（`kite-build-actions`）把扩展放进对应版本的 Kite 工作区里编译**（推荐），或在本地把扩展放进 Kite 仓库的 `extensions/` 目录一起构建。`kite-sdk` 有独立版本（当前 `0.1.x`），不跟随 Kite 启动器版本。
 3. **扩展通过 GitHub topic `kite-ext` 被扩展商店发现**。仓库推上 GitHub、打上 topic、推送 `v*` 标签并由 CI 生成 Release zip 后，用户就能在 Kite 的 **设置 → 扩展商店** 里搜索并一键安装。
 
 ---
@@ -52,7 +52,7 @@ description = "一句话介绍你的扩展"
 crate-type = ["cdylib"]
 
 [dependencies]
-kite-sdk = { path = "../../crates/kite-sdk" }  # 构建工作区里指向 Kite 的 SDK，保持原样
+kite-sdk = { path = "../../crates/kite-sdk" }  # 构建工作区里指向 Kite 的 SDK（已内置 gpui），保持原样
 # 需要额外依赖可直接添加（会编译进 DLL），例如：
 # serde = { version = "1", features = ["derive"] }
 ```
@@ -151,6 +151,8 @@ export_extension! {
 
 ## 3.`kite-sdk` API 速查
 
+> **版本与 ABI**：`kite-sdk` 使用独立 semver（当前 `0.1.x`），不随 Kite 启动器版本变化；扩展只需依赖 `kite-sdk`，GPUI 由 SDK 内置并通过 `kite_sdk::gpui` / `kite_sdk::prelude::*` 导出（不要在 `Cargo.toml` 单独声明 `gpui`）。兼容规则：ABI 主版本相同且扩展次版本不高于启动器次版本即可加载；SDK 补丁版本与向后兼容新增不要求扩展重新编译，破坏性变更才会提升 ABI 主版本并需要重编。同一 ABI 线内启动器保持固定的 gpui / Rust 工具链 / Cargo profile。
+
 ### 3.1 `Extension` trait
 
 ```rust
@@ -160,7 +162,7 @@ pub trait Extension: Sized + 'static {
 }
 ```
 
-`Self` 就是一个普通 GPUI 实体，可以使用 `cx.spawn` 异步任务、`cx.background_executor().timer(...)`、`on_click` / `on_hover` / `on_mouse_down` / 滚动容器等 GPUI 能力（依赖的 GPUI 版本由 `kite_sdk::gpui` 统一导出，**不要**在 `Cargo.toml` 里单独声明 `gpui` 版本）。
+`Self` 就是一个普通 GPUI 实体，可以使用 `cx.spawn` 异步任务、`cx.background_executor().timer(...)`、`on_click` / `on_hover` / `on_mouse_down` / 滚动容器等 GPUI 能力。GPUI 已经内置在 `kite-sdk` 中并重导出：代码里用 `kite_sdk::gpui::{...}` 或 `use kite_sdk::prelude::*;`，**不需要也不应该**在 `Cargo.toml` 里单独声明 `gpui` 依赖。
 
 ### 3.2 `ExtensionHost`
 
@@ -218,7 +220,7 @@ Kite 没有强制的主题 API，扩展可直接按官方扩展的配色习惯�
 
 ## 4. 本地联调（可选，但提交前建议至少跑一次测试）
 
-扩展依赖 `../../crates/kite-sdk`，所以本地需要一份对应版本的 Kite 源码，把扩展放进 `extensions/` 下构建：
+扩展依赖 `../../crates/kite-sdk`（gpui 已内置在其 `gpui/` 子目录），所以本地需要一份对应版本的 Kite 源码，把扩展放进 `extensions/` 下构建：
 
 ```bash
 # 1. 获取与目标启动器版本匹配的 Kite 源码（把 v0.3.4 换成你使用的版本）
@@ -337,7 +339,7 @@ jobs:
 | 商店搜不到仓库 | 仓库尚未打 `kite-ext` topic，或仓库不是 public；GitHub 搜索有几分钟缓存，必要时多刷新几次。 |
 | 商店「安装」失败 | 仓库没有 Release / Release 里没有 `*-windows-x64.zip`；或最新 tag 的 CI 尚未跑完。确认资产名包含 `windows`。 |
 | CI 报找不到 package 或编译失败 | 检查 `kite_ref` 是否有效、`Cargo.toml` 的 `[lib] crate-type = ["cdylib"]` 是否保留、`kite-sdk = { path = "../../crates/kite-sdk" }` 是否被改动。 |
-| 升级 Kite 后扩展打不开 | 扩展需与启动器 ABI 匹配：把 `release.yml` 的 `kite_ref` 升到新版本并升 `version` 重打 tag，让 CI 重新编译发布。 |
+| 升级 Kite 后扩展打不开 | 同一 ABI 线内扩展无需重编即可加载；若启动器提升了 ABI 主版本或提示 ABI 不兼容，把 `release.yml` 的 `kite_ref` 升到新版本并升 `version` 重打 tag，让 CI 重新编译发布（SDK 版本独立于 Kite 版本）。 |
 
 ---
 
