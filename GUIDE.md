@@ -15,18 +15,18 @@ Kite 扩展就是一个**独立的 Rust `cdylib`（Windows DLL）**：用 `kite-
 
 | 项 | 值 |
 | --- | --- |
-| Kite 启动器 | **v0.4.0**（`kite.exe --version` 输出 `kite 0.4.0 · cpui 0.4.2 · plugin-abi 1`） |
+| Kite 启动器 | **v0.4.1**（`kite.exe --version` 输出 `kite 0.4.1 · cpui 0.4.2 · plugin-abi 1`） |
 | 扩展协议 | **Kite 插件 ABI v1**，导出 6 个 `kite_plugin_*` C 符号 |
 | SDK | **`kite-sdk` 0.2.0**（Rust 路径 `kite_sdk`，`publish = false`，不在 crates.io） |
 | UI 框架 | **CPUI 0.4.2**，必须写 `cpui = "=0.4.2"`（宿主加载时精确匹配） |
 | 工具链 / 平台 | CI 固定 Rust **1.100.0**（`1.100.0-x86_64-pc-windows-msvc`）；Windows 10/11 x64 MSVC |
 | 产物 | `cdylib`：`kite_ext_<name>.dll`（包名 `kite-ext-my-tool` → `kite_ext_my_tool.dll`） |
 
-> **旧版 GPUI 扩展（`kite-sdk` 0.1 / `Extension` trait / `kite_extension_entry_v1`）在 v0.4.0 已不兼容**：宿主会报「此扩展基于旧版 GPUI 协议，请升级到 CPUI 版本」并拒绝加载。旧扩展必须按本指南用 `Plugin` 重写、重新编译、重新发布；旧 DLL 请移除。本指南只讲新协议。
+> **旧版 GPUI 扩展（`kite-sdk` 0.1 / `Extension` trait / `kite_extension_entry_v1`）在 v0.4.1 已不兼容**：宿主会报「此扩展基于旧版 GPUI 协议，请升级到 CPUI 版本」并拒绝加载。旧扩展必须按本指南用 `Plugin` 重写、重新编译、重新发布；旧 DLL 请移除。本指南只讲新协议。
 
 ## 2. 最短路径（Agent 抄本）
 
-1. 读完本文；把 Kite **v0.4.0** 检出为兄弟目录 `../kite`（提供 `crates/kite-sdk` 与 `kite-preview`）。
+1. 读完本文；把 Kite **v0.4.1** 检出为兄弟目录 `../kite`（提供 `crates/kite-sdk` 与 `kite-preview`）。
 2. 用模板建仓库：`gh repo create <你>/kite-ext-<name> --template kite-official/kite-ext-color --public --clone`（或网页 **Use this template**）。
 3. 改 `Cargo.toml`：`name = "kite-ext-<name>"`、`version`、`description`；保留 `crate-type = ["cdylib"]`、`[workspace]`、`kite-sdk = { path = "../kite/crates/kite-sdk" }`、`cpui = "=0.4.2"`。
 4. 改 `src/lib.rs`：实现 `Plugin` 的 `ID` / `NAME` / `KEYWORD` / `DESCRIPTION` / `VERSION`、`new`、`ui`，末尾 `export_plugin!(YourPlugin);`；同步改 README、截图、workflow 里的包名与 DLL 名。
@@ -68,7 +68,7 @@ gh repo create <你的用户名>/kite-ext-<name> --template kite-official/kite-e
 
 ```text
 kite-official/
-├─ kite/                    # git clone --branch v0.4.0 …；提供 crates/kite-sdk、kite / kite-preview
+├─ kite/                    # git clone --branch v0.4.1 …；提供 crates/kite-sdk、kite / kite-preview
 └─ kite-ext-my-tool/        # 你的扩展仓库（独立 crate）
    ├─ Cargo.toml / Cargo.lock（提交）
    ├─ src/lib.rs            # Plugin 实现 + export_plugin!（可拆模块；单测可在 src/ 或 tests/）
@@ -102,7 +102,7 @@ opt-level = "s"
 strip = true
 ```
 
-- `kite-sdk` 的 `publish = false`，**没有发布到 crates.io**，不能写 `kite-sdk = "0.2"`。模板与 CI 都用「兄弟目录 `../kite` + path 依赖」，优先照做；确实无法检出兄弟目录时，可改成 git 依赖（`kite-sdk = { git = "https://github.com/kite-official/kite", tag = "v0.4.0" }`），但 CI 的 checkout + path 方案已验证、更可控，非必要不改。
+- `kite-sdk` 的 `publish = false`，**没有发布到 crates.io**，不能写 `kite-sdk = "0.2"`。模板与 CI 都用「兄弟目录 `../kite` + path 依赖」，优先照做；确实无法检出兄弟目录时，可改成 git 依赖（`kite-sdk = { git = "https://github.com/kite-official/kite", tag = "v0.4.1" }`），但 CI 的 checkout + path 方案已验证、更可控，非必要不改。
 - 需要其他 crate（`serde`、`chrono`、`md5`、`base64` 等）直接加进 `[dependencies]`，会静态编进 DLL。
 - 改模板时同步替换：`README.md`、`docs/screenshot.png`、`.github/workflows/release.yml` 里的 `kite-ext-color` / `kite_ext_color.dll` / `color` / 版本号，以及 `src/lib.rs` 里的 `Plugin` 常量与逻辑。
 
@@ -285,7 +285,7 @@ if now < self.deadline { ui.request_repaint_after(self.deadline - now); } // 或
 ```powershell
 # Kite 主仓与扩展仓库放成兄弟目录
 cd D:\Desktop\kite-official
-git clone --branch v0.4.0 https://github.com/kite-official/kite.git kite   # 已有：git -C kite checkout v0.4.0
+git clone --branch v0.4.1 https://github.com/kite-official/kite.git kite   # 已有：git -C kite checkout v0.4.1
 gh repo create <你>/kite-ext-<name> --template kite-official/kite-ext-color --public --clone
 
 # 扩展仓库：测试 + 构建 release DLL（--target-dir target 固定产物路径）
@@ -298,7 +298,7 @@ cd ..\kite
 cargo build -p kite-launcher --bins --target-dir target   # → kite\target\debug\kite-preview.exe（+ kite.exe）
 ```
 
-> Kite 需为 v0.4.0（`kite-preview` 输出 `kite 0.4.0 · cpui 0.4.2 · plugin-abi 1`）：若 `v0.4.0` tag 尚未出现，用包含 0.4.x 迁移提交的 `main`；CI 中 `ref: main` 也需为 0.4.x，或固定 `v0.4.0`。本地建议 Rust 1.100.x + MSVC（CI 固定 `1.100.0-x86_64-pc-windows-msvc`）。若不用 `--target-dir target` 且设置了 `CARGO_TARGET_DIR`，产物在 `$env:CARGO_TARGET_DIR\release\` 或 `...\debug\`；下文路径按 `target\` 写，按实际调整。DLL 文件名由 `Cargo.toml` 包名决定，不是 `Plugin::ID`。
+> Kite 需为 v0.4.1（`kite-preview` 输出 `kite 0.4.1 · cpui 0.4.2 · plugin-abi 1`）：若 `v0.4.1` tag 尚未出现，用包含 0.4.x 迁移提交的 `main`；CI 中 `ref: main` 也需为 0.4.x，或固定 `v0.4.1`。本地建议 Rust 1.100.x + MSVC（CI 固定 `1.100.0-x86_64-pc-windows-msvc`）。若不用 `--target-dir target` 且设置了 `CARGO_TARGET_DIR`，产物在 `$env:CARGO_TARGET_DIR\release\` 或 `...\debug\`；下文路径按 `target\` 写，按实际调整。DLL 文件名由 `Cargo.toml` 包名决定，不是 `Plugin::ID`。
 
 ### 8.2 离屏渲染验证（Agent 必做；无需真实桌面）
 
@@ -363,7 +363,7 @@ jobs:
       - uses: actions/checkout@v4
         with: { path: extension }                         # 本仓库 → extension/
       - uses: actions/checkout@v4
-        with: { repository: kite-official/kite, ref: main, path: kite }   # ref 可固定为 v0.4.0
+        with: { repository: kite-official/kite, ref: main, path: kite }   # ref 可固定为 v0.4.1
       - run: rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal; rustup default $env:RUSTUP_TOOLCHAIN
       - run: cargo test --target-dir target
         working-directory: extension
@@ -381,7 +381,7 @@ jobs:
 ```
 
 - **为什么不用旧共享 `kite-build-actions`**：旧的 `build-extension.yml` 把扩展拷进 Kite 工作区、改 Kite 的 `Cargo.toml` 注册为成员，用同一工作区 / lockfile / profile 编译——那是旧 GPUI 时代的要求。ABI v1 插件是独立 `cdylib`，只需要兄弟目录的 `crates/kite-sdk` 与精确的 `cpui 0.4.2`，不再改 Kite 工作区。`kite-build-actions` 仍被 Kite 自身用于构建启动器（`build.yml` → `build-launcher.yml`），但扩展不要再用 `uses: kite-official/kite-build-actions/.github/workflows/build-extension.yml@main` 或 `kite_ref: ...` / `extensions/ext-under-test` 那套。
-- `ref: main` 是模板默认，要求 `main` 已是 0.4.x；正式发布建议固定到 `v0.4.0` 这类 release tag，升级宿主时再同步改。`permissions: contents: write`、`on: push branches [main]` + tags `v*` + `pull_request` + `workflow_dispatch` 模板已配好。三处必须替换为你的名字：`$package = "kite-ext-<name>"`、`$dll = "kite_ext_<name>.dll"`（包名 `-` 换 `_`）、artifact 名 `kite-ext-<name>-windows-x64`；zip 名为 `$package-windows-x64.zip`。`Cargo.toml` 包名、DLL 名、仓库名、tag、`Plugin::VERSION` 保持一致。
+- `ref: main` 是模板默认，要求 `main` 已是 0.4.x；正式发布建议固定到 `v0.4.1` 这类 release tag，升级宿主时再同步改。`permissions: contents: write`、`on: push branches [main]` + tags `v*` + `pull_request` + `workflow_dispatch` 模板已配好。三处必须替换为你的名字：`$package = "kite-ext-<name>"`、`$dll = "kite_ext_<name>.dll"`（包名 `-` 换 `_`）、artifact 名 `kite-ext-<name>-windows-x64`；zip 名为 `$package-windows-x64.zip`。`Cargo.toml` 包名、DLL 名、仓库名、tag、`Plugin::VERSION` 保持一致。
 
 ### 9.2 发布与上架步骤
 
@@ -410,11 +410,11 @@ jobs:
 
 | 现象 | 原因 / 解决 |
 | --- | --- |
-| `cargo` 报找不到 `kite-sdk`（`failed to load manifest for dependency kite-sdk`） | `../kite/crates/kite-sdk` 不存在。把 Kite v0.4.0 检出为扩展仓库的兄弟目录（§8.1），或改 path / git 依赖；不要在 Kite 仓库内部找模板。 |
+| `cargo` 报找不到 `kite-sdk`（`failed to load manifest for dependency kite-sdk`） | `../kite/crates/kite-sdk` 不存在。把 Kite v0.4.1 检出为扩展仓库的兄弟目录（§8.1），或改 path / git 依赖；不要在 Kite 仓库内部找模板。 |
 | 编译通过但加载失败，提示 CPUI 版本不匹配 | 依赖必须是 `cpui = "=0.4.2"`；`cargo tree -i cpui` 不应出现 0.4.3 等第二份。`Cargo.lock` 一并提交；不要直接依赖会拉入其他 cpui 的 crate。 |
 | 加载失败 / 预览没有 `plugin:` 行 | 缺符号：检查 `crate-type = ["cdylib"]`、只调用一次 `export_plugin!(T)`、产物是 release DLL、`dumpbin /exports` 有 6 个符号。未被发现：检查 `KITE_PLUGIN_DIR`（设置后只扫该目录）、DLL 是否在该目录、`--ext-keyword` 是否等于 `KEYWORD`；默认目录是 `%APPDATA%\Kite\extensions`（或 `%KITE_DATA_DIR%\extensions`）。加载阶段错误（缺符号、ABI / CPUI 版本、旧协议）去 Kite **设置 → 扩展管理** 看，预览不打印。 |
 | 预览 / 运行出现 `plugin error: 扩展「…」发生内部错误（已安全拦截）` | `ui()` 或 `new()` 里 panic 了。SDK 已拦截，不会崩宿主；查看插件自己的 stderr / panic 信息（`cdylib` 静态链接 std，宿主 panic hook 捕获不到）。用 `hello panic` 可复现该错误页；修掉 `unwrap` / 越界；保持默认 `panic = "unwind"`；`Drop` 中不要 panic。 |
-| 旧 GPUI 扩展提示「此扩展基于旧版 GPUI 协议，请升级到 CPUI 版本」 | v0.4.0 只加载导出 `kite_plugin_*` 的 ABI v1 DLL；旧扩展只导出 `kite_extension_entry_v1`。按本指南用 `Plugin` 重写、重新编译发布，并移除旧 DLL；商店 zip 里没有任何有效 ABI v1 DLL 时报「压缩包中没有找到有效的 Kite 扩展 DLL」。 |
+| 旧 GPUI 扩展提示「此扩展基于旧版 GPUI 协议，请升级到 CPUI 版本」 | v0.4.1 只加载导出 `kite_plugin_*` 的 ABI v1 DLL；旧扩展只导出 `kite_extension_entry_v1`。按本指南用 `Plugin` 重写、重新编译发布，并移除旧 DLL；商店 zip 里没有任何有效 ABI v1 DLL 时报「压缩包中没有找到有效的 Kite 扩展 DLL」。 |
 | 输入关键字没反应 / 必须按 Enter | 设计如此：输入过程中不自动跳转，按 **Enter** 或点击「扩展 · keyword + 空格」结果才进入。另检查：`KEYWORD` 是否小写 ASCII 无空格、是否与其他插件重复、DLL 是否被加载。 |
 | 插件里没有光标 / 键盘焦点 | 给控件 `.response()` 拿 `Response`，在控件声明后调用 `ui.focus(&resp)`；`text_input` 加 `.autofocus()`；自绘画布还要 `.ime()`（并用 `.focusable()` / `.keys(..)`）。`Ctrl+D` 分离到新窗口后焦点为空，要在 `!resp.focused()` 时重新 `ui.focus(&resp)`（`kite-ext-json` 即如此）。 |
 | 倒计时 / 数据不刷新；布局只占左上角 | 交互本身会触发重绘；定时刷新用 `Instant` + `ui.request_repaint_after(wait)`（§7.3），不要在 `ui()` 里 `sleep`。根节点要 `.w_fill()` / `.h_fill()`（或 `.fill()`），长内容放 `ui.scroll()`；状态改在 `self` 上，不要缓存 `Element`。 |
