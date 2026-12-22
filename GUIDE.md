@@ -1,6 +1,6 @@
 ---
 name: kite-extension-developer
-description: 指导用户或任意 AI Agent 从零完成一个 Kite 原生扩展（Rust cdylib + CPUI 0.4.2 立即模式，Kite 插件 ABI v1 / kite-sdk 0.2）的创建、实现、本地离屏预览联调、CI 发布与上架扩展商店。当用户想在 Kite 中开发插件/扩展、集成自己的工具界面、或把扩展上架到 Kite 扩展商店时使用本指南。
+description: 指导用户或任意 AI Agent 从零完成一个 Kite 原生扩展（Rust cdylib + CPUI 0.4.2 立即模式，Kite 插件 ABI v1 / kite-sdk 0.3）的创建、实现、本地离屏预览联调、CI 发布与上架扩展商店。当用户想在 Kite 中开发插件/扩展、集成自己的工具界面、或把扩展上架到 Kite 扩展商店时使用本指南。
 ---
 
 # Kite 扩展开发指南（GUIDE.md）
@@ -11,14 +11,15 @@ description: 指导用户或任意 AI Agent 从零完成一个 Kite 原生扩展
 
 ## 1. 这是什么、适用版本
 
-Kite 扩展就是一个**独立的 Rust `cdylib`（Windows DLL）**：用 `kite-sdk` 0.2 的 `Plugin` trait 接入宿主，在宿主交给你的 `&mut cpui::Ui` 上以 **CPUI 0.4.2 立即模式**绘制界面，通过 `PluginCtx` 使用剪贴板、通知、打开链接等宿主服务。没有 WebView、HTML 或 JS 运行时；也不再有 GPUI。
+Kite 扩展就是一个**独立的 Rust `cdylib`（Windows DLL）**：用 `kite-sdk` 0.3 的 `Plugin` trait 接入宿主，在宿主交给你的 `&mut cpui::Ui` 上以 **CPUI 0.4.2 立即模式**绘制界面，通过 `PluginCtx` 使用剪贴板、通知、打开链接等宿主服务。没有 WebView、HTML 或 JS 运行时；也不再有 GPUI。
 
 | 项 | 值 |
 | --- | --- |
 | Kite 启动器 | **v0.4.6**（`kite.exe --version` 输出 `kite 0.4.6 · cpui 0.4.2 · plugin-abi 1`） |
-| 扩展协议 | **Kite 插件 ABI v1**，导出 6 个 `kite_plugin_*` C 符号 |
-| SDK | **`kite-sdk` 0.2.0**（Rust 路径 `kite_sdk`，`publish = false`，不在 crates.io） |
+| 扩展协议 | **Kite 插件 ABI v1**，导出 6 个必选 `kite_plugin_*` C 符号 + 可选 `kite_plugin_metadata` |
+| SDK | **`kite-sdk` 0.3.0**（Rust 路径 `kite_sdk`，`publish = false`，不在 crates.io） |
 | UI 框架 | **CPUI 0.4.2**，必须写 `cpui = "=0.4.2"`（宿主加载时精确匹配） |
+| 扩展元数据（SDK 0.3+） | 可选 `kite_plugin_metadata`：`AUTHOR` / `ICON` / `ACCENT` / `HOMEPAGE`，用于 设置 → 扩展管理 的作者、着色图标与项目主页链接；缺省为空时宿主回退 DLL 名 / 通用图标 / 默认色 / 无链接 |
 | 工具链 / 平台 | CI 固定 Rust **1.100.0**（`1.100.0-x86_64-pc-windows-msvc`）；Windows 10/11 x64 MSVC |
 | 产物 | `cdylib`：`kite_ext_<name>.dll`（包名 `kite-ext-my-tool` → `kite_ext_my_tool.dll`） |
 
@@ -29,7 +30,7 @@ Kite 扩展就是一个**独立的 Rust `cdylib`（Windows DLL）**：用 `kite-
 1. 读完本文；把 Kite **v0.4.6** 检出为兄弟目录 `../kite`（提供 `crates/kite-sdk` 与 `kite-preview`）。
 2. 用模板建仓库：`gh repo create <你>/kite-ext-<name> --template kite-official/kite-ext-color --public --clone`（或网页 **Use this template**）。
 3. 改 `Cargo.toml`：`name = "kite-ext-<name>"`、`version`、`description`；保留 `crate-type = ["cdylib"]`、`[workspace]`、`kite-sdk = { path = "../kite/crates/kite-sdk" }`、`cpui = "=0.4.2"`。
-4. 改 `src/lib.rs`：实现 `Plugin` 的 `ID` / `NAME` / `KEYWORD` / `DESCRIPTION` / `VERSION`、`new`、`ui`，末尾 `export_plugin!(YourPlugin);`；同步改 README、截图、workflow 里的包名与 DLL 名。
+4. 改 `src/lib.rs`：实现 `Plugin` 的 `ID` / `NAME` / `KEYWORD` / `DESCRIPTION` / `VERSION`、`new`、`ui`，并填写 `AUTHOR` / `ICON` / `ACCENT` / `HOMEPAGE`（SDK 0.3 元数据），末尾 `export_plugin!(YourPlugin);`；同步改 README、截图、workflow 里的包名与 DLL 名。
 5. 扩展仓库：`cargo test`、`cargo build --release`（详见 §8）。
 6. 在 `../kite`：`cargo build -p kite-launcher --bins` 得到 `kite-preview.exe`；设好 `KITE_PLUGIN_DIR` / `KITE_DATA_DIR`，离屏渲染深色、浅色、带参数截图并查看（§8.2）。
 7. `git add -A`（含 `Cargo.lock`，不要 `target/`）→ commit → push `main`；给仓库加 topic：`gh repo edit <你>/kite-ext-<name> --add-topic kite-ext`。
@@ -40,24 +41,25 @@ Kite 扩展就是一个**独立的 Rust `cdylib`（Windows DLL）**：用 `kite-
 
 | 维度 | 旧 GPUI（已废弃） | 现在：Kite 插件 ABI v1 |
 | --- | --- | --- |
-| SDK / 入口 | `kite-sdk` 0.1，`Extension` trait，`export_extension!`，多命令 `commands` | `kite-sdk` 0.2，`Plugin` trait，`export_plugin!(T)`，单个 `KEYWORD` |
+| SDK / 入口 | `kite-sdk` 0.1，`Extension` trait，`export_extension!`，多命令 `commands` | `kite-sdk` 0.3，`Plugin` trait，`export_plugin!(T)`，单个 `KEYWORD`；可选元数据 `PluginMetadata` |
 | 界面 | 返回 GPUI 元素树，依赖实体 / `cx` / 异步 | 直接画到宿主给的 `&mut cpui::Ui`，CPUI 0.4.2 立即模式 |
-| 导出符号 | `kite_extension_entry_v1`（及 `_input` / `_mouse` / `_caret_v1`） | **只有** 6 个 `kite_plugin_*`：`kite_plugin_abi_version`、`kite_plugin_cpui_version`、`kite_plugin_manifest`、`kite_plugin_create`、`kite_plugin_render`、`kite_plugin_destroy` |
+| 导出符号 | `kite_extension_entry_v1`（及 `_input` / `_mouse` / `_caret_v1`） | **6 个必选** `kite_plugin_*`：`kite_plugin_abi_version`、`kite_plugin_cpui_version`、`kite_plugin_manifest`、`kite_plugin_create`、`kite_plugin_render`、`kite_plugin_destroy`；**可选** `kite_plugin_metadata`（SDK 0.3+） |
 | 宿主服务 | `ExtensionHost` / `HostHandle` / `HostCtx` | `HostApi`（C 回调表）+ `PluginCtx`（每帧安全封装） |
 | 构建方式 | 放进 Kite 工作区一起编译，用共享的扩展构建工作流 | 独立 `cdylib` + 自包含 CI；不加入 Kite workspace |
 
 **必须记住的硬约束：**
 
 - **一个 DLL、一个插件、一个 `KEYWORD`**。`PluginManifest` 只有一个 `keyword`（小写 ASCII、无空格、全局唯一）；旧的「一个扩展多个命令 / 别名」不再注册为独立入口。多工具请折叠成**插件内标签页**，或 `关键字 工具 参数`（如 `timestamp md5 hello`、`json url a=1&b=2`）。
-- **精确版本**：宿主加载时校验 `kite_plugin_abi_version() == 1`、`kite_plugin_cpui_version() == "0.4.2"`；不匹配或缺少任一符号即拒绝加载。不要加 `cpui = "0.4.3"` 或第二份 `cpui`。
+- **精确版本**：宿主加载时校验 `kite_plugin_abi_version() == 1`、`kite_plugin_cpui_version() == "0.4.2"`；不匹配或缺少任一必选符号即拒绝加载。不要加 `cpui = "0.4.3"` 或第二份 `cpui`。
+- **元数据是可选的**：`kite_plugin_metadata`（`PluginMetadata { abi_version, accent, author, icon, homepage }`）是 SDK 0.3 新增的可选导出，不改变 `ABI_VERSION = 1`；用旧 `kite-sdk` 0.2 编译的插件没有它也能加载（设置页回退 DLL 名 / 通用图标 / 无主页链接）。用 SDK 0.3 重新编译即可显示你自己的 `AUTHOR` / `ICON` / `ACCENT` / `HOMEPAGE`。
 - **纯 C ABI 边界**：跨边界只有 `#[repr(C)]` 数据（`FfiStr`、`PluginManifest`、`HostApi`、函数指针）；唯一跨边界的 Rust 类型是 `cpui::Ui`，以不透明指针传入，**只在本次 `render` 调用期间有效**。不要在 `ui` 外保存 `ui` / `PluginCtx` 的引用，也不要跨线程使用。
 - **同一时间只有一个活跃插件实例**：`Ctrl+D` 分离窗口后由分离窗口继续渲染**同一实例**；再按热键唤回主面板会关闭分离窗口并销毁实例。
 - **Panic 隔离**：SDK 在 `create` / `render` 边界用 `catch_unwind` 拦截 panic。`render` 返回 `0` 成功 / `1` 插件 panic / `2` 参数错误；`new` panic 时 `create` 返回空指针。宿主显示「扩展「名称」发生内部错误（已安全拦截）」错误页而不是崩溃。**不要**在 `[profile.release]` 设 `panic = "abort"`，也不要在 `Drop` 中 panic。
-- 宿主回调（复制 / 打开链接 / 通知 / 改查询 / 关闭 / 隐藏）先入队，`render` 返回后由宿主统一执行；`open_url` 仅允许 `http://`、`https://`、`mailto:`。插件与宿主同进程：panic 可拦截，但越界 / 未定义行为 / 段错误会拖垮 Kite；只加载可信来源的 DLL。
+- 宿主回调（复制 / 打开链接 / 通知 / 改查询 / 关闭 / 隐藏）先入队，`render` 返回后由宿主统一执行；`open_url` 仅允许 `http://`、`https://`、`mailto:`。设置页的项目主页链接只打开插件元数据里的 `http(s)://` URL。插件与宿主同进程：panic 可拦截，但越界 / 未定义行为 / 段错误会拖垮 Kite；只加载可信来源的 DLL。
 
 ## 4. 从模板仓库开始
 
-模板仓库 [`kite-official/kite-ext-color`](https://github.com/kite-official/kite-ext-color)（关键字 `color`，v0.2.2）就是新扩展的脚手架：`Plugin` 实现、单元测试、截图、自包含 CI 都可直接改。
+模板仓库 [`kite-official/kite-ext-color`](https://github.com/kite-official/kite-ext-color)（关键字 `color`，v0.2.3，已带 SDK 0.3 元数据）就是新扩展的脚手架：`Plugin` 实现、单元测试、截图、自包含 CI 都可直接改。
 
 ```bash
 # 方式 A：GitHub CLI（Agent 可直接执行）；方式 B：模板仓库页面 → "Use this template"
@@ -102,7 +104,7 @@ opt-level = "s"
 strip = true
 ```
 
-- `kite-sdk` 的 `publish = false`，**没有发布到 crates.io**，不能写 `kite-sdk = "0.2"`。模板与 CI 都用「兄弟目录 `../kite` + path 依赖」，优先照做；确实无法检出兄弟目录时，可改成 git 依赖（`kite-sdk = { git = "https://github.com/kite-official/kite", tag = "v0.4.6" }`），但 CI 的 checkout + path 方案已验证、更可控，非必要不改。
+- `kite-sdk` 的 `publish = false`，**没有发布到 crates.io**，不能写 `kite-sdk = "0.3"`。模板与 CI 都用「兄弟目录 `../kite` + path 依赖」，优先照做；确实无法检出兄弟目录时，可改成 git 依赖（`kite-sdk = { git = "https://github.com/kite-official/kite", tag = "v0.4.6" }`），但 CI 的 checkout + path 方案已验证、更可控，非必要不改。
 - 需要其他 crate（`serde`、`chrono`、`md5`、`base64` 等）直接加进 `[dependencies]`，会静态编进 DLL。
 - 改模板时同步替换：`README.md`、`docs/screenshot.png`、`.github/workflows/release.yml` 里的 `kite-ext-color` / `kite_ext_color.dll` / `color` / 版本号，以及 `src/lib.rs` 里的 `Plugin` 常量与逻辑。
 
@@ -122,6 +124,10 @@ impl Plugin for MyPlugin {
     const KEYWORD: &'static str = "mytool";   // 唯一主关键字：小写 ASCII、无空格、不与他人重复
     const DESCRIPTION: &'static str = "最小可运行示例：计数、复制与通知";
     const VERSION: &'static str = "0.1.0";    // 与 Cargo.toml、git tag 同步
+    const AUTHOR: &'static str = "你的名字";          // 设置 → 扩展管理 的作者行
+    const ICON: &'static str = "Sparkle";            // CPUI IconName 变体名（见 IconName::ALL）
+    const ACCENT: u32 = 0x7C9CFF;                    // 设置页图标/开关强调色 0xRRGGBB
+    const HOMEPAGE: &'static str = "https://github.com/you/kite-ext-mytool"; // 项目主页链接
 
     fn new(_host: &HostApi) -> Self { Self { clicks: 0 } }
 
@@ -185,7 +191,7 @@ ui.container(Style::row().gap(8).p(10).bg(t.surface).border(1.0, t.border).round
 
 常用 token：`background`、`foreground`、`surface`、`muted`、`muted_foreground`、`border`、`border_strong`、`accent`、`accent_foreground`、`danger`、`success`、`warning`、`radius`、`font_size` 等；需要保留旧品牌色的地方用 `theme.is_dark()` 分支（见模板的 `overlay` / `dim` / `copy_highlight`）。硬编码深色会在浅色主题下不可读——**`--light` 必须检查**。
 
-## 6. `kite-sdk` 0.2 API 速查
+## 6. `kite-sdk` 0.3 API 速查
 
 > 真实类型名是 **`PluginCtx`（每帧上下文）** 与 **`HostApi`（C 回调表）**。新 SDK 里没有 `Context` / `HostCtx` / `HostHandle` / `ExtensionHost`。
 > 权威源码：[`crates/kite-sdk/src/lib.rs`](https://github.com/kite-official/kite/blob/main/crates/kite-sdk/src/lib.rs)；完整说明：[`crates/kite-sdk/README.md`](https://github.com/kite-official/kite/blob/main/crates/kite-sdk/README.md)。
@@ -197,6 +203,10 @@ pub trait Plugin: 'static {
     const KEYWORD: &'static str;     // 唯一主关键字：小写 ASCII、无空格
     const DESCRIPTION: &'static str; // 一句话描述
     const VERSION: &'static str = "0.1.0";
+    const AUTHOR: &'static str = "";    // 作者（设置页）；空 = 回退 DLL 名
+    const ICON: &'static str = "";      // CPUI IconName 变体名，如 "Timer"；空 = 通用插头图标
+    const ACCENT: u32 = 0;              // 强调色 0xRRGGBB；0 = 宿主 accent
+    const HOMEPAGE: &'static str = "";  // 项目主页 https://…；空 = 不显示链接
     fn new(host: &HostApi) -> Self;                              // 进入插件时调用一次
     fn ui(&mut self, ui: &mut Ui<'_>, ctx: &mut PluginCtx<'_>);  // 每次重绘调用
 }
@@ -217,7 +227,9 @@ pub trait Plugin: 'static {
 
 **`HostApi`**（`Copy` 的 `#[repr(C)]` 回调表，只在插件实例存活期间有效）：`abi_version: u32`（=1）、`cpui_version: FfiStr`（=`"0.4.2"`）、`host: *mut c_void`，以及 6 个 `Option<unsafe extern "C" fn(..)>` 回调——`copy_text` / `open_url` / `notify` / `set_query` 签名为 `(host, ptr, len)`，`close` / `hide` 为 `(host)`。普通插件**不需要**直接调用它们（用 `PluginCtx` 即可）；`host` 是宿主不透明指针，由 SDK 原样传回。
 
-**`FfiStr`** = `#[repr(C)] { ptr: *const u8, len: usize }`，以 `(ptr, len)` 借用 UTF-8（`from_static` / `empty` / `unsafe to_string()`）。`export_plugin!` 自动填充静态 `PluginManifest { abi_version, id, name, keyword, description, version }`（取自上述 `Plugin` 常量），并生成 6 个导出符号；不要自己手写 `kite_plugin_*` 导出函数。
+**`FfiStr`** = `#[repr(C)] { ptr: *const u8, len: usize }`，以 `(ptr, len)` 借用 UTF-8（`from_static` / `empty` / `unsafe to_string()`）。`export_plugin!` 自动填充静态 `PluginManifest { abi_version, id, name, keyword, description, version }` 与 `PluginMetadata { abi_version, accent, author, icon, homepage }`（取自上述 `Plugin` 常量），并生成 6 个必选导出符号 + 可选的 `kite_plugin_metadata`；不要自己手写 `kite_plugin_*` 导出函数。
+
+**扩展元数据（SDK 0.3+）**：`AUTHOR`（作者，显示在扩展管理行 `vX · 作者 · 用户安装`）、`ICON`（`cpui::IconName` 的变体名，大小写不敏感，如 `Timer` / `Monitor` / `Braces` / `Clock` / `Palette` / `Database` / `FileConfig`；也兼容旧 `icons/timer.svg` 资源名；空/未知 → 通用插头图标）、`ACCENT`（`0xRRGGBB`，图标块与开关底色；`0` → 宿主 accent）、`HOMEPAGE`（仅 `http://` / `https://` 会显示为标题行里的外链图标并可用默认浏览器打开）。这些字段只影响设置 → 扩展管理的外观，不影响搜索/触发（关键字仍只有 `KEYWORD`）。
 
 **生命周期与返回值：**
 
@@ -398,7 +410,7 @@ jobs:
 
 - [ ] `cargo test` 通过；`cargo build --release` 零 warning；`Cargo.lock` 已提交；`target/`、`dist/`、`*.zip`、临时 BMP / PNG 未提交（模板 `.gitignore` 已覆盖前几项；预览工作区放 `%TEMP%`）。
 - [ ] `Cargo.toml`：`kite-sdk = { path = "../kite/crates/kite-sdk" }`、`cpui = "=0.4.2"`、`crate-type = ["cdylib"]`、`[workspace]` 均保留；`cargo tree -i cpui` 只有 0.4.2 一份。
-- [ ] `Plugin`：`ID` 稳定唯一小写；`KEYWORD` 小写 ASCII、无空格、不重复；`NAME` / `DESCRIPTION` 非空；`VERSION` 与 `Cargo.toml`、README、git tag 一致；只有一个 `export_plugin!`，没有手写 `kite_plugin_*`；`dumpbin /exports kite_ext_<name>.dll` 能看到 6 个 `kite_plugin_*` 符号。
+- [ ] `Plugin`：`ID` 稳定唯一小写；`KEYWORD` 小写 ASCII、无空格、不重复；`NAME` / `DESCRIPTION` 非空；`VERSION` 与 `Cargo.toml`、README、git tag 一致；只有一个 `export_plugin!`，没有手写 `kite_plugin_*`；`AUTHOR` / `ICON` / `ACCENT` / `HOMEPAGE` 已填写（SDK 0.3 元数据）；`dumpbin /exports kite_ext_<name>.dll` 能看到 6 个 `kite_plugin_*` 符号。
 - [ ] `kite-preview` 深、浅色输出均含 `plugin: <NAME> (<keyword>) v<version>`，无 `plugin error:`；截图已查看：无溢出 / 截断 / 文字不可读；浅色主题对比度正常。
 - [ ] `ctx.query()`：空参数、`--query "<keyword> 参数"` 均正确；单关键字；旧多关键字已折叠为插件内标签页或子参数；`ctx.copy_text` / `ctx.notify` / `ctx.close` 行为正常。
 - [ ] 真实运行：Enter 进入；Esc 返回；`Ctrl+D` 分离后仍可交互 / 输入；插件视图无宿主参数输入行；反复进出状态不串；最小窗口宽度 480 下不溢出。
@@ -412,7 +424,7 @@ jobs:
 | --- | --- |
 | `cargo` 报找不到 `kite-sdk`（`failed to load manifest for dependency kite-sdk`） | `../kite/crates/kite-sdk` 不存在。把 Kite v0.4.6 检出为扩展仓库的兄弟目录（§8.1），或改 path / git 依赖；不要在 Kite 仓库内部找模板。 |
 | 编译通过但加载失败，提示 CPUI 版本不匹配 | 依赖必须是 `cpui = "=0.4.2"`；`cargo tree -i cpui` 不应出现 0.4.3 等第二份。`Cargo.lock` 一并提交；不要直接依赖会拉入其他 cpui 的 crate。 |
-| 加载失败 / 预览没有 `plugin:` 行 | 缺符号：检查 `crate-type = ["cdylib"]`、只调用一次 `export_plugin!(T)`、产物是 release DLL、`dumpbin /exports` 有 6 个符号。未被发现：检查 `KITE_PLUGIN_DIR`（设置后只扫该目录）、DLL 是否在该目录、`--ext-keyword` 是否等于 `KEYWORD`；默认目录是 `%APPDATA%\Kite\extensions`（或 `%KITE_DATA_DIR%\extensions`）。加载阶段错误（缺符号、ABI / CPUI 版本、旧协议）去 Kite **设置 → 扩展管理** 看，预览不打印。 |
+| 加载失败 / 预览没有 `plugin:` 行 | 缺符号：检查 `crate-type = ["cdylib"]`、只调用一次 `export_plugin!(T)`、产物是 release DLL、`dumpbin /exports` 有 6 个必选 + 1 个可选符号。未被发现：检查 `KITE_PLUGIN_DIR`（设置后只扫该目录）、DLL 是否在该目录、`--ext-keyword` 是否等于 `KEYWORD`；默认目录是 `%APPDATA%\Kite\extensions`（或 `%KITE_DATA_DIR%\extensions`）。加载阶段错误（缺符号、ABI / CPUI 版本、旧协议）去 Kite **设置 → 扩展管理** 看，预览不打印。 |
 | 预览 / 运行出现 `plugin error: 扩展「…」发生内部错误（已安全拦截）` | `ui()` 或 `new()` 里 panic 了。SDK 已拦截，不会崩宿主；查看插件自己的 stderr / panic 信息（`cdylib` 静态链接 std，宿主 panic hook 捕获不到）。用 `hello panic` 可复现该错误页；修掉 `unwrap` / 越界；保持默认 `panic = "unwind"`；`Drop` 中不要 panic。 |
 | 旧 GPUI 扩展提示「此扩展基于旧版 GPUI 协议，请升级到 CPUI 版本」 | v0.4.6 只加载导出 `kite_plugin_*` 的 ABI v1 DLL；旧扩展只导出 `kite_extension_entry_v1`。按本指南用 `Plugin` 重写、重新编译发布，并移除旧 DLL；商店 zip 里没有任何有效 ABI v1 DLL 时报「压缩包中没有找到有效的 Kite 扩展 DLL」。 |
 | 输入关键字没反应 / 必须按 Enter | 设计如此：输入过程中不自动跳转，按 **Enter** 或点击「扩展 · keyword + 空格」结果才进入。另检查：`KEYWORD` 是否小写 ASCII 无空格、是否与其他插件重复、DLL 是否被加载。 |
